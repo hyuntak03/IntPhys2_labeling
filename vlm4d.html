@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VLM4D 카메라 움직임 확인</title>
+<link rel="stylesheet" href="assets/style.css?v=2">
+<style>
+body{height:100vh;margin:0;display:flex;flex-direction:column;overflow:hidden;background:var(--bg);color:var(--text);font-family:var(--sans)}
+.v-top{display:flex;gap:14px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--border);flex-wrap:wrap}.v-top a{color:var(--muted)}.v-top h1{font-size:15px;margin:0}#tally{color:var(--muted);font-size:13px;margin-left:auto}
+.v-body{flex:1;display:grid;grid-template-columns:290px minmax(0,1fr);min-height:0}.v-list{border-right:1px solid var(--border);display:flex;flex-direction:column;min-height:0}
+.v-f{padding:10px;display:grid;gap:6px}.v-f select,.v-btn{font:inherit;font-size:14px;color:var(--text);background:var(--surface-2);border:1px solid var(--border-strong);border-radius:var(--radius);padding:7px 10px;width:auto}
+#items{flex:1;overflow:auto}#items button{display:grid;grid-template-columns:1.6em minmax(0,1fr) auto 1.2em;gap:6px;width:100%;border:0;border-radius:0;background:none;color:var(--text);font:inherit;font-size:13px;text-align:left;padding:6px 10px;cursor:pointer}#items button:hover{background:var(--surface-2)}#items button.on{background:var(--surface-3)}#items .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#items .g{color:var(--muted)}
+.v-main{overflow:auto;padding:14px 20px}.v-cam{display:flex;align-items:center;gap:16px;margin-bottom:10px;min-height:64px}#arrow{font-size:46px;line-height:1;width:62px;height:62px;display:grid;place-items:center;border-radius:var(--radius);background:var(--surface-2);color:var(--accent)}#lab{font-size:26px;font-weight:650;line-height:1.25}#num{color:var(--muted);font-size:14px}
+.v-cap{display:grid;grid-template-columns:1fr 1fr;font-size:13px;color:var(--muted);max-width:1280px;margin-bottom:4px}.gr{color:#46e05a}.rd{color:#ff6a60}
+video{width:100%;max-width:1280px;max-height:56vh;object-fit:contain;object-position:left;background:#000;border-radius:var(--radius);display:block}
+.v-row{display:flex;gap:8px;margin:12px 0;flex-wrap:wrap}.v-btn{cursor:pointer}.v-btn:focus-visible,#items button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}.ok.on{background:var(--done);color:#06170f}.no.on{background:var(--end);color:#250603}.tg.on{background:var(--accent);color:var(--accent-ink)}
+.y{color:var(--done)}.x{color:var(--end)}#qa{margin:0;padding:0;list-style:none;font-size:14px;color:var(--muted)}#qa b{color:var(--text)}.v-help{font-size:13px;color:var(--faint)}
+@media(max-width:820px){body{height:auto;overflow:auto}.v-body{display:block}.v-list{height:38vh;border:0}}
+</style>
+</head>
+<body>
+<header class="v-top"><h1>VLM4D 카메라 움직임 확인</h1><a href="index.html">IntPhys 라벨링</a><span id="tally"></span><button class="v-btn" id="csv">CSV 받기</button></header>
+<div class="v-body">
+<aside class="v-list"><div class="v-f"><select id="fs" aria-label="출처"></select><select id="ft" aria-label="움직임"></select><select id="fd" aria-label="방향"></select><select id="fc" aria-label="확인 여부"><option value="">확인 여부 전체</option><option value="todo">아직 안 봄</option><option value="o">맞음</option><option value="x">틀림</option></select></div><div id="items"></div></aside>
+<main class="v-main">
+<div class="v-cam"><div id="arrow"></div><div><div id="lab"></div><div id="num"></div></div></div>
+<div class="v-cap"><span>원본</span><span>CoTracker3 · <span class="gr">초록 = 배경으로 본 점</span> · <span class="rd">빨강 = 따로 움직인 점</span></span></div>
+<video id="v" muted autoplay loop playsinline controls></video>
+<div class="v-row"><button class="v-btn ok" id="o">맞음 (O)</button><button class="v-btn no" id="x">틀림 (X)</button><button class="v-btn" id="prev">이전 ↑</button><button class="v-btn" id="next">다음 ↓</button><button class="v-btn tg" id="slow">느리게 (S)</button></div>
+<ul id="qa"></ul>
+<p class="v-help">배경이 왼쪽으로 흐르면 카메라는 오른쪽입니다. 이동량은 영상 폭 기준입니다. 맞음 · 틀림은 이 브라우저에만 저장됩니다.</p>
+</main></div>
+<script src="data/manifest_vlm4d.js"></script>
+<script>
+const D=window.VLM4D,$=i=>document.getElementById(i),A={left:'←',right:'→',up:'↑',down:'↓',upleft:'↖',upright:'↗',downleft:'↙',downright:'↘',none:'■'},K={left:'왼쪽',right:'오른쪽',up:'위',down:'아래',upleft:'왼쪽 위',upright:'오른쪽 위',downleft:'왼쪽 아래',downright:'오른쪽 아래',none:'정지'};
+const T={static:'정지',move:'이동',slight:'살짝 이동 (2–10 %)',back:'왔다갔다',zoom:'이동 + 앞뒤 · 줌',shake:'제자리에서 흔들림'},S={davis:'실제 · DAVIS','youtube-vos':'실제 · YouTube-VOS',ego4d:'실제 · Ego4D',synthetic:'합성'};
+const text=d=>d.t==='static'?'카메라 정지':d.t==='shake'?'제자리에서 흔들림':d.t==='back'?`왔다갔다 (합치면 ${K[d.d]})`:d.t==='slight'?`살짝 ${K[d.d]}`:d.t==='zoom'?`${K[d.d]} + ${d.z>1?'앞으로 · 줌인':'뒤로 · 줌아웃'}`:`카메라 ${K[d.d]}`;
+const KEY='vlm4d-cam-check-v1';let C={},V=[],i=0,slow=false;try{C=JSON.parse(localStorage.getItem(KEY))||{}}catch{}
+const n=(k,x)=>D.filter(d=>d[k]===x).length,fill=(e,all,o,k)=>{e.add(new Option(all,''));for(const x in o)if(n(k,x))e.add(new Option(`${o[x]} (${n(k,x)})`,x))};
+fill($('fs'),`출처 전체 (${D.length})`,S,'s');$('fs').add(new Option('실제 전체','real'),1);fill($('ft'),'움직임 전체',T,'t');fill($('fd'),'방향 전체',K,'d');
+const m=d=>C[d.f]==='o'?['O','y']:C[d.f]==='x'?['X','x']:['',''];
+function list(){const s=$('fs').value,t=$('ft').value,p=$('fd').value,c=$('fc').value;V=D.filter(d=>(!s||(s==='real'?d.s!=='synthetic':d.s===s))&&(!t||d.t===t)&&(!p||d.d===p)&&(!c||(c==='todo'?!C[d.f]:C[d.f]===c)));
+ $('items').replaceChildren(...V.map((d,j)=>{const b=document.createElement('button');[[A[d.d],''],[d.f.replace('.mp4',''),'n'],[T[d.t].split(' (')[0],'g'],m(d)].forEach(([x,k])=>{const e=document.createElement('span');e.textContent=x;e.className=k;b.append(e)});b.onclick=()=>{b.blur();go(j)};return b}));tally();if(V.length)go(0);else{$('lab').textContent='해당하는 영상이 없습니다';$('arrow').textContent='';$('num').textContent='';$('qa').replaceChildren();$('v').removeAttribute('src');$('v').load()}}
+function tally(){const a=Object.values(C),o=a.filter(x=>x==='o').length,x=a.length-o;$('tally').textContent=`목록 ${V.length}편 · 확인 ${a.length} / ${D.length}`+(a.length?` · 맞음 ${o} · 틀림 ${x} (${Math.round(100*o/a.length)} %)`:'')}
+function go(j){if(!V.length)return;i=(j+V.length)%V.length;const d=V[i];[...$('items').children].forEach((e,k)=>e.classList.toggle('on',k===i));$('items').children[i].scrollIntoView({block:'nearest'});
+ $('arrow').textContent=A[d.d];$('lab').textContent=text(d);const g=x=>(x>0?'+':'')+x;$('num').textContent=`${d.f} · ${S[d.s]} · 가로 ${g(d.x)} %, 세로 ${g(d.y)} % (오른쪽 · 위가 +) · 배경으로 본 점 ${d.i} %`;
+ $('v').src='vlm4d/clips/'+encodeURIComponent(d.f);$('v').defaultPlaybackRate=$('v').playbackRate=slow?.4:1;$('qa').replaceChildren(...d.q.map(([q,a])=>{const e=document.createElement('li'),b=document.createElement('b');b.textContent=a;e.append('문항: '+q+' → ',b);return e}));marks()}
+function marks(){const c=V[i]&&C[V[i].f];$('o').classList.toggle('on',c==='o');$('x').classList.toggle('on',c==='x')}
+function set(c){const d=V[i];if(!d)return;const same=C[d.f]===c;if(same)delete C[d.f];else C[d.f]=c;try{localStorage.setItem(KEY,JSON.stringify(C))}catch{}const e=$('items').children[i].lastChild;[e.textContent,e.className]=m(d);tally();marks();if(!same&&i+1<V.length)setTimeout(()=>go(i+1),150)}
+$('o').onclick=()=>set('o');$('x').onclick=()=>set('x');$('prev').onclick=()=>go(i-1);$('next').onclick=()=>go(i+1);$('slow').onclick=()=>{slow=!slow;$('slow').classList.toggle('on',slow);$('v').defaultPlaybackRate=$('v').playbackRate=slow?.4:1};
+$('csv').onclick=()=>{const u=URL.createObjectURL(new Blob(['video,source,type,direction,check\n'+D.filter(d=>C[d.f]).map(d=>[d.f,d.s,d.t,d.d,C[d.f]==='o'?'correct':'wrong'].join()).join('\n')+'\n'],{type:'text/csv'})),a=document.createElement('a');a.href=u;a.download='vlm4d_camera_check.csv';a.click();setTimeout(()=>URL.revokeObjectURL(u),1e3)};
+['fs','ft','fd','fc'].forEach(k=>$(k).onchange=e=>{e.target.blur();list()});
+addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey||e.repeat||e.target.tagName==='SELECT')return;const c={ArrowUp:'prev',ArrowDown:'next',KeyO:'o',KeyX:'x',KeyS:'slow',Space:'play'}[e.code];if(!c)return;e.preventDefault();if(c==='play')$('v').paused?$('v').play():$('v').pause();else $(c).click()},true);
+list();
+</script>
+</body>
+</html>

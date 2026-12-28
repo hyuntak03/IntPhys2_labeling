@@ -79,3 +79,10 @@ python tools/merge_labels.py --set ip1 "<SYNC_URL>?set=ip1&format=csv"  # → in
 2. 배포 → 새 배포 → 유형: 웹 앱. 실행 계정: 나, 액세스 권한: 모든 사용자 → 배포 → 권한 승인 ("확인되지 않은 앱" 이 뜨면 고급 → 이동).
 3. 나온 웹 앱 URL (`https://script.google.com/macros/s/…/exec`) 을 `data/config.js` 의 `SYNC_URL` 에 넣는다.
 4. `sheet_sync.gs` 를 고치면 배포 관리 → 수정 → 버전: 새 버전 (URL 유지). 사이트는 응답의 `set` 으로 스크립트가 그 데이터셋을 아는지 확인하고, 모르면 "시트 스크립트 업데이트 필요" 를 띄우고 브라우저에 쌓아 둔다 (예전 스크립트도 IntPhys 2 는 그대로 받음).
+
+## VLM4D 카메라 움직임 확인 (`vlm4d.html`, 2026-12-28)
+
+VLM4D 에서 물체 방향을 묻는 문항이 있는 영상 633 편 (실제 299 · 합성 334). 왼쪽 원본, 오른쪽 CoTracker3 점 궤적, 위에 추정한 카메라 움직임. 사람이 라벨하는 화면이 아니라 추정이 맞는지 (O / X) 만 본다. O / X 는 브라우저에만 저장되고 CSV 로 받는다.
+
+- 추정: 함께 움직인 점들 (RANSAC) 의 이동을 뒤집어 누적. 폭의 2 % 미만 = 정지, 2–10 % = 살짝, 지나온 길이가 순 이동의 2 배 넘으면 왔다갔다. 사람이 정한 정답이 아니다.
+- `vlm4d/clips/*.mp4` 는 좌우를 한 영상으로 붙인 사본 (한 쪽 480 px, 12–15 fps). `tools/build_vlm4d.py` 가 `data/manifest_vlm4d.js` 와 함께 만든다. 추정 코드는 MoDirect_TPAMI 레포의 `eval/camera_motion/`.
